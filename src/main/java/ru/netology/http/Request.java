@@ -1,17 +1,23 @@
 package ru.netology.http;
 
+import org.apache.http.NameValuePair;
+import org.apache.http.client.utils.URLEncodedUtils;
+
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 
 public class Request {
     private final String method;
     private final String path;
+    private final String queryString;
     private final List<String> headers;
     private final byte[] body;
 
-    public Request(String method, String path, List<String> headers, byte[] body) {
+    public Request(String method, String path, String queryString, List<String> headers, byte[] body) {
         this.method = method;
         this.path = path;
+        this.queryString = queryString;
         this.headers = headers;
         this.body = body;
     }
@@ -22,6 +28,10 @@ public class Request {
 
     public String getPath() {
         return path;
+    }
+
+    public String getQueryString() {
+        return queryString;
     }
 
     public List<String> getHeaders() {
@@ -37,6 +47,17 @@ public class Request {
         return headers.stream()
                 .filter(header -> header.regionMatches(true, 0, prefix, 0, prefix.length()))
                 .map(header -> header.substring(prefix.length()).trim())
+                .findFirst();
+    }
+
+    public List<NameValuePair> getQueryParams() {
+        return URLEncodedUtils.parse(queryString, StandardCharsets.UTF_8);
+    }
+
+    public Optional<String> getQueryParam(String name) {
+        return getQueryParams().stream()
+                .filter(param -> param.getName().equals(name))
+                .map(NameValuePair::getValue)
                 .findFirst();
     }
 }

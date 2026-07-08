@@ -1,6 +1,7 @@
 package ru.netology.http;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class Main {
@@ -11,7 +12,12 @@ public class Main {
         final var messages = new ConcurrentLinkedQueue<String>();
 
         server.addHandler("GET", "/messages", (request, responseStream) -> {
-            final var body = String.join("\n", messages).getBytes(StandardCharsets.UTF_8);
+            var visible = new ArrayList<>(messages);
+            final var last = request.getQueryParam("last").map(Integer::parseInt);
+            if (last.isPresent() && last.get() < visible.size()) {
+                visible = new ArrayList<>(visible.subList(visible.size() - last.get(), visible.size()));
+            }
+            final var body = String.join("\n", visible).getBytes(StandardCharsets.UTF_8);
             responseStream.write((
                     "HTTP/1.1 200 OK\r\n" +
                             "Content-Type: text/plain\r\n" +

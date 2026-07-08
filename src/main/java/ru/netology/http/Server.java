@@ -65,6 +65,7 @@ public class Server {
             final var rawPath = parts[1];
             final var queryIndex = rawPath.indexOf('?');
             final var path = queryIndex == -1 ? rawPath : rawPath.substring(0, queryIndex);
+            final var query = queryIndex == -1 ? "" : rawPath.substring(queryIndex + 1);
 
             final var headers = new ArrayList<String>();
             String headerLine;
@@ -73,7 +74,7 @@ public class Server {
             }
 
             final var body = readBody(in, headers);
-            final var request = new Request(method, path, headers, body);
+            final var request = new Request(method, path, query, headers, body);
 
             final var handler = handlers.getOrDefault(method, Map.of()).get(path);
             if (handler != null) {

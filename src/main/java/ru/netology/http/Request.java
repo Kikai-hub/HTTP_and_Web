@@ -6,6 +6,7 @@ import org.apache.http.client.utils.URLEncodedUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public class Request {
     private final String method;
@@ -59,5 +60,25 @@ public class Request {
                 .filter(param -> param.getName().equals(name))
                 .map(NameValuePair::getValue)
                 .findFirst();
+    }
+
+    public List<NameValuePair> getPostParams() {
+        if (!isFormUrlEncoded()) {
+            return List.of();
+        }
+        return URLEncodedUtils.parse(new String(body, StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+    }
+
+    public List<String> getPostParam(String name) {
+        return getPostParams().stream()
+                .filter(param -> param.getName().equals(name))
+                .map(NameValuePair::getValue)
+                .collect(Collectors.toList());
+    }
+
+    private boolean isFormUrlEncoded() {
+        return getHeader("Content-Type")
+                .map(value -> value.startsWith("application/x-www-form-urlencoded"))
+                .orElse(false);
     }
 }

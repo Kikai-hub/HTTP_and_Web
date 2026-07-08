@@ -30,7 +30,11 @@ public class Main {
         });
 
         server.addHandler("POST", "/messages", (request, responseStream) -> {
-            messages.add(new String(request.getBody(), StandardCharsets.UTF_8));
+            final var textParams = request.getPostParam("text");
+            final var text = textParams.isEmpty()
+                    ? new String(request.getBody(), StandardCharsets.UTF_8)
+                    : textParams.get(0);
+            messages.add(text);
             responseStream.write((
                     "HTTP/1.1 200 OK\r\n" +
                             "Content-Length: 0\r\n" +

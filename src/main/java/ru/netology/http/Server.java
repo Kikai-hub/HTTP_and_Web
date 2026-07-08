@@ -2,23 +2,33 @@ package ru.netology.http;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class Server {
     private static final int THREAD_POOL_SIZE = 64;
     private static final Path PUBLIC_ROOT = Path.of(".", "public").normalize();
-    private static final int REQUEST_LINE_LIMIT = 4096;
+    private static final String CONTENT_LENGTH_HEADER = "Content-Length:";
 
     private final ExecutorService threadPool = Executors.newFixedThreadPool(THREAD_POOL_SIZE);
+    private final Map<String, Map<String, Handler>> handlers = new ConcurrentHashMap<>();
+
+    public void addHandler(String method, String path, Handler handler) {
+        handlers.computeIfAbsent(method, m -> new ConcurrentHashMap<>()).put(path, handler);
+    }
 
     public void listen(int port) {
         try (final var serverSocket = new ServerSocket(port)) {
@@ -39,8 +49,8 @@ public class Server {
              final var in = new BufferedInputStream(socket.getInputStream());
              final var out = new BufferedOutputStream(socket.getOutputStream())) {
 
-            final var requestLine = readRequestLine(in);
-            if (requestLine == null) {
+            final var requestLine = readLine(in);
+            if (requestLine == null || requestLine.isBlank()) {
                 sendResponse(out, 400, "Bad Request", "text/plain", new byte[0]);
                 return;
             }
@@ -51,11 +61,44 @@ public class Server {
                 return;
             }
 
-            final var path = parts[1];
+            final var method = parts[0];
+            final var rawPath = parts[1];
+            final var queryIndex = rawPath.indexOf('?');
+            final var path = queryIndex == -1 ? rawPath : rawPath.substring(0, queryIndex);
+
+            final var headers = new ArrayList<String>();
+            String headerLine;
+            while ((headerLine = readLine(in)) != null && !headerLine.isEmpty()) {
+                headers.add(headerLine);
+            }
+
+            final var body = readBody(in, headers);
+            final var request = new Request(method, path, headers, body);
+
+            final var handler = handlers.getOrDefault(method, Map.of()).get(path);
+            if (handler != null) {
+                handler.handle(request, out);
+                return;
+            }
+
             handleStaticFile(path, out);
         } catch (IOException e) {
             e.printStackTrace();
         }
+    }
+
+    private byte[] readBody(InputStream in, List<String> headers) throws IOException {
+        final var contentLength = headers.stream()
+                .filter(header -> header.regionMatches(true, 0, CONTENT_LENGTH_HEADER, 0, CONTENT_LENGTH_HEADER.length()))
+                .map(header -> header.substring(CONTENT_LENGTH_HEADER.length()).trim())
+                .findFirst()
+                .map(Integer::parseInt)
+                .orElse(0);
+
+        if (contentLength <= 0) {
+            return new byte[0];
+        }
+        return in.readNBytes(contentLength);
     }
 
     private void handleStaticFile(String path, BufferedOutputStream out) throws IOException {
@@ -102,35 +145,18 @@ public class Server {
         out.flush();
     }
 
-    private String readRequestLine(BufferedInputStream in) throws IOException {
-        in.mark(REQUEST_LINE_LIMIT);
-        final var buffer = new byte[REQUEST_LINE_LIMIT];
-        final var read = in.read(buffer);
-        if (read == -1) {
-            return null;
-        }
-
-        final var crlf = new byte[]{'\r', '\n'};
-        final var requestLineEnd = indexOf(buffer, crlf, 0, read);
-        if (requestLineEnd == -1) {
-            return null;
-        }
-
-        in.reset();
-        in.skip(requestLineEnd + crlf.length);
-        return new String(Arrays.copyOf(buffer, requestLineEnd), StandardCharsets.UTF_8);
-    }
-
-    private static int indexOf(byte[] array, byte[] target, int start, int max) {
-        outer:
-        for (int i = start; i <= max - target.length; i++) {
-            for (int j = 0; j < target.length; j++) {
-                if (array[i + j] != target[j]) {
-                    continue outer;
-                }
+    private String readLine(InputStream in) throws IOException {
+        final var buffer = new ByteArrayOutputStream();
+        int previous = -1;
+        int current;
+        while ((current = in.read()) != -1) {
+            if (previous == '\r' && current == '\n') {
+                final var bytes = buffer.toByteArray();
+                return new String(bytes, 0, bytes.length - 1, StandardCharsets.UTF_8);
             }
-            return i;
+            buffer.write(current);
+            previous = current;
         }
-        return -1;
+        return buffer.size() == 0 ? null : buffer.toString(StandardCharsets.UTF_8);
     }
 }

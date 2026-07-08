@@ -3,6 +3,7 @@ package ru.netology.http;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.stream.Collectors;
 
 public class Main {
     private static final int PORT = 9999;
@@ -41,6 +42,24 @@ public class Main {
                             "Connection: close\r\n" +
                             "\r\n"
             ).getBytes(StandardCharsets.UTF_8));
+            responseStream.flush();
+        });
+
+        server.addHandler("POST", "/upload", (request, responseStream) -> {
+            final var summary = request.getParts().stream()
+                    .map(part -> part.isFile()
+                            ? part.getName() + "=" + part.getFileName() + " (" + part.getContent().length + " bytes)"
+                            : part.getName() + "=" + part.getString())
+                    .collect(Collectors.joining("\n"))
+                    .getBytes(StandardCharsets.UTF_8);
+            responseStream.write((
+                    "HTTP/1.1 200 OK\r\n" +
+                            "Content-Type: text/plain\r\n" +
+                            "Content-Length: " + summary.length + "\r\n" +
+                            "Connection: close\r\n" +
+                            "\r\n"
+            ).getBytes(StandardCharsets.UTF_8));
+            responseStream.write(summary);
             responseStream.flush();
         });
 
